@@ -1,4 +1,5 @@
 import { DM_Serif_Display, Geist } from 'next/font/google'
+import { Analytics } from '@vercel/analytics/react'
 import './globals.css'
 
 const dmSerifDisplay = DM_Serif_Display({
@@ -39,6 +40,7 @@ export default function RootLayout({ children }) {
         </header>
 
         {children}
+        <Analytics />
 
         <footer className="site-footer">
           <p className="site-footer-credit">Made by Vishal.</p>
