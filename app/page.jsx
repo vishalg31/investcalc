@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, useMemo }           from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { TAX_RULES }                   from '../lib/taxRules.config.js'
 import { INSTRUMENTS, INSTRUMENT_ORDER } from '../lib/instruments.config.js'
 import { runEngine }                   from '../lib/taxEngine.js'
@@ -14,13 +14,55 @@ import AllocationInputs                from '../components/portfolio/AllocationI
 import PortfolioSummary                from '../components/portfolio/PortfolioSummary.jsx'
 import ObservationsPanel               from '../components/portfolio/ObservationsPanel.jsx'
 import PortfolioBreakdown              from '../components/portfolio/PortfolioBreakdown.jsx'
+import MyPortfolioMode                 from '../components/portfolio/MyPortfolioMode.jsx'
+
+// ── Portfolio templates (₹10L base — user adjusts after applying) ─────────────
+const PORTFOLIO_TEMPLATES = [
+  {
+    id:    'balanced',
+    emoji: '⚖️',
+    name:  'Balanced Growth',
+    desc:  '60% equity · 20% debt · 10% gold · 10% PPF',
+    alloc: { equityMF: 600000, debtMF: 200000, gold: 100000, ppf: 100000 },
+  },
+  {
+    id:    'aggressive',
+    emoji: '🚀',
+    name:  'Aggressive',
+    desc:  '70% equity MF · 10% ELSS · 10% NPS · 10% debt',
+    alloc: { equityMF: 700000, elss: 100000, nps: 100000, debtMF: 100000 },
+  },
+  {
+    id:    'gold-heavy',
+    emoji: '🪙',
+    name:  'Gold-Heavy',
+    desc:  '50% equity · 25% gold & SGB · 15% debt · 10% PPF',
+    alloc: { equityMF: 400000, stocks: 100000, sgb: 150000, gold: 100000, debtMF: 150000, ppf: 100000 },
+  },
+]
 
 export default function InvestCalc() {
   // ── State ──────────────────────────────────────────────────────────────────
-  const [mode,        setMode]        = useState('compare')   // 'compare' | 'portfolio'
+  const [mode,        setMode]        = useState('compare')   // 'compare' | 'portfolio' | 'myportfolio'
+
+  // Persist active tab across refreshes. ?portfolio= share links always land on My Portfolio.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search)
+    if (params.get('portfolio')) {
+      setMode('myportfolio')
+    } else {
+      const saved = sessionStorage.getItem('investcore_tab')
+      if (saved) setMode(saved)
+    }
+  }, [])
+
+  const handleSetMode = (newMode) => {
+    setMode(newMode)
+    sessionStorage.setItem('investcore_tab', newMode)
+  }
   const [principal,   setPrincipal]   = useState(500000)
   const [years,       setYears]       = useState(10)
-  const [slabIdx,     setSlabIdx]     = useState(3)
+  const [slabIdx,     setSlabIdx]     = useState(4)
   const [returnRates, setReturnRates] = useState({})
   const [allocations, setAllocations] = useState({})
   const [inflation,     setInflation]     = useState(TAX_RULES.inflation.default)
@@ -196,15 +238,27 @@ export default function InvestCalc() {
       <div className="mode-tabs">
         <div
           className={`mode-tab ${mode === 'compare' ? 'active' : ''}`}
-          onClick={() => setMode('compare')}
+          onClick={() => handleSetMode('compare')}
         >
-          <span className="tab-icon">📊</span>Compare All
+          <span className="tab-icon">📊</span>
+          <span className="tab-main">Compare All</span>
+          <span className="tab-sub">explore instruments</span>
         </div>
         <div
           className={`mode-tab ${mode === 'portfolio' ? 'active' : ''}`}
-          onClick={() => setMode('portfolio')}
+          onClick={() => handleSetMode('portfolio')}
         >
-          <span className="tab-icon">🏗️</span>Build Portfolio
+          <span className="tab-icon">🏗️</span>
+          <span className="tab-main">Build Portfolio</span>
+          <span className="tab-sub">invest new money</span>
+        </div>
+        <div
+          className={`mode-tab ${mode === 'myportfolio' ? 'active' : ''}`}
+          onClick={() => handleSetMode('myportfolio')}
+        >
+          <span className="tab-icon">💼</span>
+          <span className="tab-main">My Portfolio</span>
+          <span className="tab-sub">track your holdings</span>
         </div>
       </div>
 
@@ -378,6 +432,24 @@ export default function InvestCalc() {
             />
           </div>
 
+          {/* Quick-start templates */}
+          <div className="template-strip">
+            <div className="template-strip-label">Start with a template · based on ₹10L</div>
+            <div className="template-cards">
+              {PORTFOLIO_TEMPLATES.map(t => (
+                <button
+                  key={t.id}
+                  className="template-card"
+                  onClick={() => setAllocations(t.alloc)}
+                >
+                  <span className="template-card-emoji">{t.emoji}</span>
+                  <span className="template-card-name">{t.name}</span>
+                  <span className="template-card-desc">{t.desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+
           {/* Per-instrument allocation inputs */}
           <AllocationInputs
             allocations={allocations}
@@ -398,6 +470,7 @@ export default function InvestCalc() {
                 blendedNomCAGR={blendedNomCAGR}
                 blendedRealCAGR={blendedRealCAGR}
                 years={years}
+                inflation={inflation}
               />
               <ObservationsPanel observations={observations} />
               <PortfolioBreakdown
@@ -416,10 +489,34 @@ export default function InvestCalc() {
                 Enter amounts above for each instrument you want to invest in.
                 Results update instantly.
               </div>
+              <button className="mode-nudge" onClick={() => handleSetMode('myportfolio')}>
+                Already have investments? → My Portfolio
+              </button>
             </div>
           )}
         </>
       )}
+
+      {/* ── MY PORTFOLIO MODE ──────────────────────────────────────────────── */}
+      {/* Always mounted (never unmounts) so holdings state survives tab switches.
+          Hidden via display:none when another tab is active. */}
+      <div style={{ display: mode === 'myportfolio' ? 'block' : 'none' }}>
+        <MyPortfolioMode
+          years={years}               onYearsChange={setYears}
+          slabIdx={slabIdx}           onSlabChange={setSlabIdx}
+          slabRate={slabRate}
+          inflation={inflation}       inflationInput={inflationInput}
+          onInflationStep={handleInflationStep}
+          onSwitchToBuild={() => handleSetMode('portfolio')}
+          onInflationChange={(raw, v) => {
+            setInflationInput(raw)
+            if (v !== null && v >= TAX_RULES.inflation.min * 100 && v <= TAX_RULES.inflation.max * 100)
+              setInflation(v / 100)
+          }}
+          onInflationBlur={() => setInflationInput((inflation * 100).toFixed(1))}
+          onInflationReset={handleInflationReset}
+        />
+      </div>
 
       {/* Disclaimer */}
       <div className="disclaimer">

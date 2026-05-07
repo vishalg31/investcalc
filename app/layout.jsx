@@ -32,7 +32,7 @@ export default function RootLayout({ children }) {
               Vishal Builds
             </a>
             <nav className="site-nav" aria-label="Site navigation">
-              <a href="https://www.vishalbuilds.com/">Home</a>
+              <a href="https://invest.vishalbuilds.com/">Home</a>
               <a href="https://www.vishalbuilds.com/#projects">Products</a>
               <a href="https://about.vishalbuilds.com/">About</a>
             </nav>
